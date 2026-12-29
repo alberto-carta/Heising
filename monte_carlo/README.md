@@ -192,6 +192,8 @@ sampling_frequency = 100
 max = 6.0
 min = 0.5
 step = 0.2
+restart_from_previous_T = false  # If true, carry the equilibrated configuration
+                                 # from one T to the next (must live in this section)
 
 [output]
 base_name = "my_simulation"
@@ -209,6 +211,10 @@ type = "random"  # Options: "random", "custom", "from_file"
 # For custom: pattern = [1.0, -1.0, ...]
 # For from_file: file = "initialization.dat"
 ```
+
+Configuration keys are validated strictly: any key that is not documented above,
+or that appears in the wrong section, aborts startup with
+`key <key> in section <section> is not available` instead of being ignored.
 
 ## Output
 

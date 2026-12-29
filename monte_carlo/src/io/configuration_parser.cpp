@@ -4,6 +4,10 @@
  * TOML Configuration Reference:
  * =============================
  * 
+ * Keys are validated strictly. Every key must be listed below and must sit in
+ * the section shown here; anything else is reported as
+ * "key <key> in section <section> is not available" instead of being ignored.
+ * 
  * [simulation]
  *   type = "temperature_scan"           # Simulation type ("single_temperature" or "temperature_scan", default: "temperature_scan")
  *   seed = -12345                       # Random number seed (default: -12345)
@@ -91,10 +95,84 @@
 #include <iostream>
 #include <algorithm>
 #include <cctype>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
 
 #include <toml.hpp>  // toml11 library for TOML parsing
 
 namespace IO {
+
+namespace {
+
+/**
+ * Every key the parser understands, grouped by TOML section.
+ *
+ * Unknown keys are rejected rather than silently ignored: toml11's find_or()
+ * happily returns the default for a key that is misspelled or placed in the
+ * wrong section, which would otherwise make settings such as
+ * restart_from_previous_T fail invisibly.
+ */
+const std::map<std::string, std::set<std::string>>& known_config_keys() {
+    static const std::map<std::string, std::set<std::string>> keys = {
+        {"simulation",     {"type", "seed", "restart_mode"}},
+        {"lattice",        {"size"}},
+        {"monte_carlo",    {"warmup_steps", "measurement_steps", "sampling_frequency"}},
+        {"temperature",    {"value", "max", "min", "step", "restart_from_previous_T"}},
+        {"output",         {"base_name", "directory", "output_energy_total",
+                            "output_onsite_magnetization", "output_correlations",
+                            "output_octupole"}},
+        {"input_files",    {"species", "couplings", "kugel_khomskii"}},
+        {"diagnostics",    {"enable_profiling", "enable_config_dump",
+                            "enable_observable_evolution", "dump_initial_config",
+                            "dump_ranks", "dump_every_n_measurements", "dump_format",
+                            "estimate_autocorrelation", "recompute_observables_each_sample",
+                            "align_walkers"}},
+        {"initialization", {"type", "pattern", "initialization_file_path", "random_seed"}},
+        {"slab_tunnel",    {"enabled", "pattern1", "pattern2", "lateral_size",
+                            "thickness", "burst_interval", "burst_attempts", "debug"}},
+    };
+    return keys;
+}
+
+/**
+ * Reject any key that is not part of the documented schema. Reports every
+ * offending key, sorted for reproducible messages.
+ */
+void validate_toml_keys(const toml::value& data) {
+    std::vector<std::string> errors;
+    
+    for (const auto& section_entry : data.as_table()) {
+        const std::string& section = section_entry.first;
+        const toml::value& section_value = section_entry.second;
+        const auto known_section = known_config_keys().find(section);
+        
+        if (known_section == known_config_keys().end() || !section_value.is_table()) {
+            errors.push_back("key " + section + " in section <root> is not available");
+            continue;
+        }
+        
+        for (const auto& key_entry : section_value.as_table()) {
+            if (known_section->second.find(key_entry.first) == known_section->second.end()) {
+                errors.push_back("key " + key_entry.first + " in section " + section +
+                                 " is not available");
+            }
+        }
+    }
+    
+    if (!errors.empty()) {
+        std::sort(errors.begin(), errors.end());
+        std::string message;
+        for (size_t i = 0; i < errors.size(); i++) {
+            if (i > 0) message += "\n";
+            message += errors[i];
+        }
+        throw ConfigurationError(message);
+    }
+}
+
+}  // namespace
 
 SimulationConfig ConfigurationParser::load_configuration(const std::string& toml_file) {
     SimulationConfig config;
@@ -141,6 +219,9 @@ void ConfigurationParser::parse_toml_file(const std::string& toml_file, Simulati
     try {
         // Parse TOML file using toml11
         const auto data = toml::parse(toml_file);
+        
+        // Reject unknown or misplaced keys before any of them can be silently ignored
+        validate_toml_keys(data);
         
         // Parse simulation section
         if (data.contains("simulation")) {
@@ -373,6 +454,8 @@ void ConfigurationParser::parse_toml_file(const std::string& toml_file, Simulati
         throw ConfigurationError("TOML syntax error in " + toml_file + ": " + e.what());
     } catch (const toml::type_error& e) {
         throw ConfigurationError("TOML type error in " + toml_file + ": " + e.what());
+    } catch (const ConfigurationError&) {
+        throw;  // Already carries a complete message; do not re-wrap it
     } catch (const std::exception& e) {
         throw ConfigurationError("Error parsing TOML file " + toml_file + ": " + e.what());
     }

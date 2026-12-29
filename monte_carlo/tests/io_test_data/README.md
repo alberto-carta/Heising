@@ -37,6 +37,16 @@ This directory contains test configurations for validating the configuration par
 - **System**: 2 Heisenberg spins at same site (KK requires 1 Heisenberg + 1 Ising)
 - **Validation**: Warning issued, system runs without crashing
 
+### 7. `unknown_key/`
+- **Purpose**: Test strict rejection of unknown or misplaced TOML keys
+- **System**: `restart_from_previous_T` placed in `[monte_carlo]` instead of `[temperature]`
+- **Validation**: ConfigurationError with `key restart_from_previous_T in section monte_carlo is not available`
+
+### 8. `restart_previous/`
+- **Purpose**: Test that `restart_from_previous_T` is read from `[temperature]`
+- **System**: Temperature scan with the flag correctly placed
+- **Validation**: Configuration loads and `temperature.restart_from_previous_T` is true
+
 ## Running Tests
 
 ```bash

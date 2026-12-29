@@ -321,6 +321,65 @@ bool test_kk_wrong_spin_types() {
     }
 }
 
+/**
+ * Test 7: Unknown or misplaced keys are rejected
+ *
+ * restart_from_previous_T belongs in [temperature]; placing it in
+ * [monte_carlo] must fail loudly instead of being silently ignored.
+ */
+bool test_unknown_key_rejected() {
+    std::cout << "\n=== Test 7: Unknown Key Rejected ===" << std::endl;
+    
+    try {
+        ConfigurationParser::load_configuration(
+            test_data_dir + "/unknown_key/simulation.toml");
+        
+        std::cerr << "ERROR: Should have thrown ConfigurationError for misplaced key" << std::endl;
+        return false;
+        
+    } catch (const ConfigurationError& e) {
+        const std::string message = e.what();
+        const std::string expected =
+            "key restart_from_previous_T in section monte_carlo is not available";
+        
+        if (message.find(expected) == std::string::npos) {
+            std::cerr << "ERROR: Unexpected message: " << message << std::endl;
+            return false;
+        }
+        
+        std::cout << "  Correctly caught error: " << message << std::endl;
+        return true;
+        
+    } catch (const std::exception& e) {
+        std::cerr << "ERROR: Wrong exception type: " << e.what() << std::endl;
+        return false;
+    }
+}
+
+/**
+ * Test 8: restart_from_previous_T is read from [temperature]
+ */
+bool test_restart_from_previous_temperature() {
+    std::cout << "\n=== Test 8: restart_from_previous_T in [temperature] ===" << std::endl;
+    
+    try {
+        SimulationConfig config = ConfigurationParser::load_configuration(
+            test_data_dir + "/restart_previous/simulation.toml");
+        
+        if (!config.temperature.restart_from_previous_T) {
+            std::cerr << "ERROR: restart_from_previous_T should be true" << std::endl;
+            return false;
+        }
+        
+        std::cout << "  restart_from_previous_T correctly parsed as true" << std::endl;
+        return true;
+        
+    } catch (const std::exception& e) {
+        std::cerr << "ERROR: " << e.what() << std::endl;
+        return false;
+    }
+}
+
 int main() {
     std::cout << "========================================" << std::endl;
     std::cout << "   CONFIGURATION I/O TESTS             " << std::endl;
@@ -332,6 +391,8 @@ int main() {
     test_result(test_species_mismatch_error(), "Species-coupling mismatch error handling");
     test_result(test_invalid_kk_system(), "Invalid KK system (wrong number of spins)");
     test_result(test_kk_wrong_spin_types(), "KK with wrong spin types");
+    test_result(test_unknown_key_rejected(), "Unknown/misplaced key rejected");
+    test_result(test_restart_from_previous_temperature(), "restart_from_previous_T read from [temperature]");
     
     std::cout << "\n========================================" << std::endl;
     std::cout << "RESULTS: " << tests_passed << "/" << tests_total << " tests passed" << std::endl;
